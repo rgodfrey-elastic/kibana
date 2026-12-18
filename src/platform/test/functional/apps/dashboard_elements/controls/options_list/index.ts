@@ -12,12 +12,27 @@ import { FtrProviderContext } from '../../../../ftr_provider_context';
 export const OPTIONS_LIST_DASHBOARD_NAME = 'Test Options List Control';
 
 export default function ({ loadTestFile, getService, getPageObjects }: FtrProviderContext) {
+  const browser = getService('browser');
   const elasticChart = getService('elasticChart');
   const esArchiver = getService('esArchiver');
   const kibanaServer = getService('kibanaServer');
   const security = getService('security');
 
   const { timePicker, dashboard } = getPageObjects(['timePicker', 'dashboard']);
+
+  // navigateToApp already lands on the dashboard listing, which has no breadcrumb link to itself.
+  // Wait for the listing instead of clicking a breadcrumb, and name the URL when it never renders:
+  // a run with security on (the FIPS pipeline) can end up elsewhere after a login or redirect.
+  const waitForDashboardLandingPage = async () => {
+    try {
+      await dashboard.expectExistsDashboardLandingPage();
+    } catch (error) {
+      const url = await browser.getCurrentUrl();
+      throw new Error(
+        `The dashboard landing page did not render, the browser is at ${url}: ${error.message}`
+      );
+    }
+  };
 
   const setup = async () => {
     await esArchiver.loadIfNeeded(
@@ -33,7 +48,7 @@ export default function ({ loadTestFile, getService, getPageObjects }: FtrProvid
     });
 
     await dashboard.navigateToApp();
-    await dashboard.gotoDashboardLandingPage();
+    await waitForDashboardLandingPage();
     await dashboard.clickNewDashboard();
     await timePicker.setDefaultDataRange();
     await elasticChart.setNewChartUiDebugFlag();
